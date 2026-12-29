@@ -1983,8 +1983,11 @@ async function startRollProcess() {
       d3El.classList.add('rolling-slow');
       d3El.classList.add('reach-glow'); // DOPA-2
       sfxHeartbeat();
+      // 2つ揃った時だけ：カットインの前に、揃った出目をしっかり見せる間を取る（本人実機FB 2026-12-29）
+      if (isZoroReach) await new Promise(r => setTimeout(r, 500));
       await showCutin(cColor, cutinImg, cutinTitle, hand.name === 'ピンゾロ' ? 'ピンゾロ匂うで…！' : '第3停止・赤サイ！', false, 900);
-      await new Promise(r => setTimeout(r, 320));
+      // 2つ揃った時だけ：カットイン後も赤サイのスロー回転を長めにし、揃った出目がはっきり見える時間を確保する
+      await new Promise(r => setTimeout(r, isZoroReach ? 650 : 320));
       bowlArea.classList.remove('reach-mode');
       reachBadge.className = 'reach-badge';
       d3El.classList.remove('rolling-slow');
@@ -1998,7 +2001,8 @@ async function startRollProcess() {
       d3El.classList.add('rolling-slow');
       d3El.classList.add('reach-glow'); // DOPA-2
       sfxHeartbeat();
-      await new Promise(r => setTimeout(r, 380));
+      // 2つ揃った時だけ：高速でも揃った出目を確認できる最小限の間を残す（揃っていない時は従来どおり380ms）
+      await new Promise(r => setTimeout(r, isZoroReach ? 650 : 380));
       bowlArea.classList.remove('reach-mode');
       reachBadge.className = 'reach-badge';
       d3El.classList.remove('rolling-slow');
