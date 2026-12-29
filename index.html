@@ -1148,7 +1148,7 @@ html, body {
       <p class="rule-text">
         ・ゾロ目で<b>NEON RUSH（2倍・+15回）</b>、ピンゾロで<b>HYPER RUSH（3倍・+15回）</b>！<br>
         ・突入＆上乗せ時はワイの差し入れで<b>満腹度100%回復</b>。<br>
-        ・倍率は<b>最大3倍</b>。<b>回数の上限はなし</b>（ヒフミか空腹で終了）。<br>
+        ・RUSH中にゾロ目／ピンゾロを引くと、<b>そこから新しい15回の窓</b>が始まる。窓が重なった分は<b>倍率が掛け算</b>（2倍×2倍＝4倍、2倍×3倍＝6倍…<b>上限なし</b>）。<br>
         ・RUSH中の満腹度変化：<b>メナシ -8% ／ 通常 -2% ／ シゴロ 0% ／ ヒフミ -15%＆終了</b>。
       </p>
       <div class="rule-section-title">■ 満腹度とクソジジイ</div>
@@ -1297,7 +1297,14 @@ let money = 100000;
 let peakMoney = 100000;
 let stamina = 100.0;
 let rushRemaining = 0;
-let rushMultiplier = 1; // 1通常 / 2 NEON / 3 HYPER
+let rushMultiplier = 1; // 実効倍率（重なった窓の掛け算・上限なし）
+let rushWindows = []; // RUSH窓リスト {mult, left}：1回の引きで15回分の窓が始まり、重なれば倍率は掛け算
+function syncRushDerived() {
+  rushWindows = rushWindows.filter(w => w.left > 0);
+  rushRemaining = rushWindows.length ? Math.max.apply(null, rushWindows.map(w => w.left)) : 0;
+  rushMultiplier = rushWindows.length ? rushWindows.reduce((a, w) => a * w.mult, 1) : 1;
+}
+function clearRushWindows() { rushWindows = []; syncRushDerived(); }
 let rushProfit = 0;
 let rushSpins = 0;
 let isRolling = false;
@@ -1638,7 +1645,7 @@ function generateDiceOrdered(handName) {
 function saveState() {
   if (isGameOver) { localStorage.removeItem(SAVE_KEY); return; }
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ money: Math.max(0, money), peakMoney, stamina, rushRemaining, rushMultiplier, rushProfit, rushSpins, recentHistory }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ money: Math.max(0, money), peakMoney, stamina, rushRemaining, rushMultiplier, rushWindows, rushProfit, rushSpins, recentHistory }));
     localStorage.setItem(STATS_KEY, JSON.stringify(stats));
   } catch (e) {}
 }
@@ -1673,7 +1680,7 @@ function checkContinueButton() {
 function startGame() {
   unlockAudio();
   money = 100000; peakMoney = 100000; stamina = 100.0;
-  rushRemaining = 0; rushMultiplier = 1; rushProfit = 0; rushSpins = 0;
+  rushRemaining = 0; rushMultiplier = 1; rushWindows = []; rushProfit = 0; rushSpins = 0;
   recentHistory = []; isGameOver = false; pendingJijiAfterModal = null;
   lastMilestone = 0; // DOPA-5
   document.getElementById('start-screen').style.display = 'none';
@@ -1688,7 +1695,11 @@ function continueGame() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
     money = s.money; peakMoney = s.peakMoney || s.money; stamina = s.stamina;
-    rushRemaining = s.rushRemaining || 0; rushMultiplier = s.rushMultiplier || 1;
+    rushWindows = Array.isArray(s.rushWindows) ? s.rushWindows.filter(w => w && w.left > 0 && w.mult > 1) : [];
+    if (!rushWindows.length && (s.rushRemaining || 0) > 0 && (s.rushMultiplier || 1) > 1) {
+      rushWindows = [{ mult: s.rushMultiplier, left: s.rushRemaining }];
+    }
+    syncRushDerived();
     rushProfit = s.rushProfit || 0; rushSpins = s.rushSpins || 0;
     recentHistory = s.recentHistory || [];
   } catch (e) { startGame(); return; }
@@ -2060,38 +2071,39 @@ async function startRollProcess() {
     if (wasRush && hand.name === 'ヒフミ') {
       sfxHifumi();
       endRushInfo = { reason: 'ヒフミによりRUSH終了…', spins: rushSpins, profit: rushProfit, fromJiji: false };
-      rushRemaining = 0; rushMultiplier = 1; rushSpins = 0; rushProfit = 0;
+      rushWindows = []; rushRemaining = 0; rushMultiplier = 1; rushSpins = 0; rushProfit = 0;
       rushTag = 'RUSH終了';
       setCharacter('rabi', 'rabi_laugh', 'ぶはっ！ヒフミで終了やて！ …まぁ、また振ればええやん。まだまだこれからやで？');
     } else {
       if (wasRush) {
-        rushRemaining = Math.max(0, rushRemaining - 1);
+        rushWindows.forEach(w => { w.left -= 1; });
+        syncRushDerived();
       }
       if (hand.name === 'ピンゾロ') {
         stats.pinzoro++; stats.rushCount++;
         await triggerPuchunFreeze();
         const prevRush = wasRush;
         if (!prevRush) { rushProfit = diff; rushSpins = 0; }
-        rushMultiplier = RUSH_MAX_MULT;
-        rushRemaining = prevRush ? rushRemaining + RUSH_BASE_COUNT : RUSH_BASE_COUNT;
+        rushWindows.push({ mult: RUSH_MAX_MULT, left: RUSH_BASE_COUNT });
+        syncRushDerived();
         stamina = 100.0;
         note = prevRush ? 'HYPER +15回＆満腹100%再回復！' : 'HYPER RUSH突入！(3倍・満腹回復)';
         rushTag = prevRush ? 'HYPER+15' : 'HYPER突入';
         sfxRushIn(); // DOPA-4
-        await showCutin('gold', 'rabi_shock', prevRush ? '+15回 上乗せ!!' : 'HYPER RUSH 3倍!!', '満腹度 100% 再回復！', false, 1100);
+        await showCutin('gold', 'rabi_shock', prevRush ? `+15回 上乗せ!! 配当${rushMultiplier}倍` : 'HYPER RUSH 3倍!!', '満腹度 100% 再回復！', false, 1100);
         setCharacter('rabi', 'rabi_shock', 'は！？ピンゾロ！？ ま、おまえが絶頂からどん底に落ちるとこ見たいから、体力回復させたるわ！', '（…ホンマに持っとるな、こいつ…）');
       } else if (hand.name === 'ゾロ目') {
         stats.rushCount++;
         sfxKyuin();
         const prevRush = wasRush;
         if (!prevRush) { rushProfit = diff; rushSpins = 0; }
-        rushMultiplier = Math.max(rushMultiplier, 2);
-        rushRemaining = prevRush ? rushRemaining + RUSH_BASE_COUNT : RUSH_BASE_COUNT;
+        rushWindows.push({ mult: 2, left: RUSH_BASE_COUNT });
+        syncRushDerived();
         stamina = 100.0;
         note = prevRush ? `RUSH +15回＆満腹100%再回復！` : 'NEON RUSH突入！(2倍・満腹回復)';
         rushTag = prevRush ? 'RUSH+15' : 'RUSH突入';
         sfxRushIn(); // DOPA-4
-        await showCutin('gold', 'rabi_shy', prevRush ? '+15回 追撃!!' : 'NEON RUSH 2倍!!', 'さいラビの差し入れ（満腹100%）', false, 1000);
+        await showCutin('gold', 'rabi_shy', prevRush ? `+15回 追撃!! 配当${rushMultiplier}倍` : 'NEON RUSH 2倍!!', 'さいラビの差し入れ（満腹100%）', false, 1000);
         setCharacter('rabi', 'rabi_shy', 'ゾロ目やんけ…。ほれ、差し入れや。おまえが勝って、どん底に落ちるとこ見たいからな！');
       } else if (hand.name === 'シゴロ') {
         sfxCoinWin();
@@ -2122,7 +2134,7 @@ async function startRollProcess() {
       if (isRushActive()) {
         jijiKilledRush = true;
         endRushInfo = { reason: 'クソジジイの乱入でRUSH強制終了…！', spins: rushSpins, profit: rushProfit, fromJiji: true };
-        rushRemaining = 0; rushMultiplier = 1; rushSpins = 0; rushProfit = 0;
+        rushWindows = []; rushRemaining = 0; rushMultiplier = 1; rushSpins = 0; rushProfit = 0;
         rushTag = 'ジジイ終了';
       }
     }
@@ -2229,7 +2241,7 @@ function doRetire() {
   if (isRolling || isGameOver) return;
   closeRetireConfirm();
   isGameOver = true;
-  rushRemaining = 0; rushMultiplier = 1;
+  rushRemaining = 0; rushMultiplier = 1; rushWindows = [];
   saveRanking(peakMoney);
   saveState(); // isGameOver=true のためセーブデータは削除される（ゲームオーバー時と同一扱い）
   Object.values(bgmEls).forEach(a => a.pause());
