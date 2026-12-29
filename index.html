@@ -1170,7 +1170,8 @@ html, body {
         　6,000円以上：特製醤油ラーメン（2,000円 / +70%）<br>
         　2,000円以上：カップラーメン（800円 / +35%）<br>
         　300円以上：おにぎり（300円 / +15%）<br>
-        ・<b>300円未満</b>で買えんと、そのまま倒れてゲームオーバーや。
+        　※金額は掛け金100円台の時の値段や。掛け金1,000円台やと全部10倍、10,000円以上やと100倍になるで（ようけ賭ける奴からは、ようけ取るんや）<br>
+        ・買える飯がない金額やと、そのまま倒れてゲームオーバーや。
       </p>
       <button class="btn-close primary" onclick="closeRules()">わかった！（戻る）</button>
     </div>
@@ -1379,7 +1380,7 @@ function syncBgmForState() {
     playBgm('title');
   } else if (document.getElementById('jiji-modal').classList.contains('active') || (!isRushActive() && stamina <= 20)) {
     playBgm('jiji');
-  } else if (rushMultiplier >= 3 && rushRemaining > 0) {
+  } else if (rushWindows.some(w => w.mult >= 3) && rushRemaining > 0) {
     playBgm('hyper');
   } else if (rushRemaining > 0) {
     playBgm('rush');
@@ -1562,10 +1563,11 @@ let tuto = { guide: false, hands: {}, hints: {}, stack: false };
 try { const t = JSON.parse(localStorage.getItem(TUTO_KEY)); if (t) tuto = Object.assign(tuto, t); } catch (e) {}
 function saveTuto() { try { localStorage.setItem(TUTO_KEY, JSON.stringify(tuto)); } catch (e) {} }
 function tutoSub(key, text) {
-  if (tuto.hints[key]) return;
+  if (tuto.hints[key]) return false;
   tuto.hints[key] = true; saveTuto();
   const el = document.getElementById('dialogue-sub');
   if (el) el.textContent = (el.textContent ? el.textContent + ' ' : '') + text;
+  return true;
 }
 const HAND_TUTO = {
   'ピンゾロ': '▶ピンゾロ！ 配当10倍＋HYPER RUSH（3倍）。この台で一番デカい役や',
@@ -1853,7 +1855,7 @@ function updateUI() {
     c.classList.toggle('hyper-active', rushMultiplier >= 3);
     redDice.classList.add('red-aura');
     banner.style.display = 'block';
-    document.getElementById('rush-name').textContent = rushMultiplier >= 3 ? 'HYPER RUSH' : 'NEON RUSH';
+    document.getElementById('rush-name').textContent = rushWindows.some(w => w.mult >= 3) ? 'HYPER RUSH' : 'NEON RUSH';
     document.getElementById('rush-count').textContent = rushRemaining;
     document.getElementById('rush-mult').textContent = rushMultiplier;
   } else {
@@ -1965,9 +1967,11 @@ async function triggerJijiEvent(wasRushKilled = false) {
   isRolling = true;
   document.getElementById('btn-roll').disabled = true;
   document.querySelectorAll('.btn-preset').forEach(b => b.disabled = true);
-  const chosen = JIJI_MENUS.find(m => money >= m.minMoney);
+  const jijiBet = parseInt(document.getElementById('bet-input').value) || 100;
+  const jijiScale = jijiBet >= 10000 ? 100 : (jijiBet >= 1000 ? 10 : 1);
+  const chosen = JIJI_MENUS.find(m => money >= m.minMoney * jijiScale);
   if (!chosen) {
-    triggerGameOver('おにぎりすら買えず、空腹で倒れてしまった…（所持金300円未満）', 'hungry');
+    triggerGameOver(`おにぎりすら買えず、空腹で倒れてしまった…（所持金${(300 * jijiScale).toLocaleString()}円未満）`, 'hungry');
     unlockControls();
     return;
   }
@@ -1976,7 +1980,7 @@ async function triggerJijiEvent(wasRushKilled = false) {
   await showCutin('purple', chosen.img, 'クソジジイ乱入！', wasRushKilled ? '「ほれ、冷やされたか？」' : '「腹減っとるんじゃろ！」', true, 1100);
 
   stats.jijiVisits++;
-  money -= chosen.cost;
+  money -= chosen.cost * jijiScale;
   stamina = Math.min(100, stamina + chosen.heal);
   updateUI();
   saveState();
@@ -1998,7 +2002,7 @@ async function triggerJijiEvent(wasRushKilled = false) {
   document.getElementById('jiji-modal-img').src = IMAGES[chosen.img];
   document.getElementById('jiji-modal-msg').textContent = `${chosen.msg} ${subLine}`;
   document.getElementById('jiji-modal-detail').innerHTML =
-    `「${chosen.name}」<br><span class="text-minus">-${chosen.cost.toLocaleString()}円</span> ／ <span class="text-plus">満腹度 +${chosen.heal}%</span>`;
+    `「${chosen.name}」<br><span class="text-minus">-${(chosen.cost * jijiScale).toLocaleString()}円</span> ／ <span class="text-plus">満腹度 +${chosen.heal}%</span>`;
   document.getElementById('jiji-rabi-reply-img').src = wasRushKilled ? IMAGES.rabi_shock : IMAGES.rabi_laugh;
   document.getElementById('jiji-rabi-reply').textContent = banter;
   document.getElementById('jiji-modal').classList.add('active');
@@ -2254,16 +2258,23 @@ async function startRollProcess() {
       }
     }
 
+    // 接近予兆ゾーン（21〜30%）へ入った瞬間だけ、さいラビが煽る（ゾーン内での連発はしない）
+    if (staminaBefore > 30 && stamina > 20 && stamina <= 30) {
+      setCharacter('rabi', 'rabi_laugh', 'おっ、そろそろ腹鳴ってきたんちゃうか？');
+    }
+
     // TUTO-1: 役の初見説明（各役1回だけ・サブ行へ）
+    let tutoShownNow = false;
     if (HAND_TUTO[hand.name] && !tuto.hands[hand.name]) {
       tuto.hands[hand.name] = true; saveTuto();
       const subEl = document.getElementById('dialogue-sub');
       if (subEl) subEl.textContent = (subEl.textContent ? subEl.textContent + ' ' : '') + HAND_TUTO[hand.name];
+      tutoShownNow = true;
     }
     // TUTO-1: 状況ヒント（各1回だけ）
-    if (stamina <= 30 && stamina > 20) tutoSub('stamina30', '▶満腹度が20%以下になるとジジイが乱入して、RUSH中やと強制終了やで');
-    if (money < 50000) tutoSub('halfMoney', '▶所持金が半分切ったで。掛け金を下げると長持ちするで');
-    if (isRushActive()) tutoSub('rushFirst', '▶RUSH中は配当が倍！ RUSH中にまた揃えると倍率が重なるで');
+    if (stamina <= 30 && stamina > 20) tutoShownNow = tutoSub('stamina30', '▶満腹度が20%以下になるとジジイが乱入して、RUSH中やと強制終了やで') || tutoShownNow;
+    if (money < 50000) tutoShownNow = tutoSub('halfMoney', '▶所持金が半分切ったで。掛け金を下げると長持ちするで') || tutoShownNow;
+    if (isRushActive()) tutoShownNow = tutoSub('rushFirst', '▶RUSH中は配当が倍！ RUSH中にまた揃えると倍率が重なるで') || tutoShownNow;
 
     // 満腹度20%以下でクソジジイ乱入（RUSH中なら強制終了！）
     let triggerJiji = false;
@@ -2278,11 +2289,6 @@ async function startRollProcess() {
       }
     }
 
-    // 接近予兆ゾーン（21〜30%）へ入った瞬間だけ、さいラビが煽る（ゾーン内での連発はしない）
-    if (staminaBefore > 30 && stamina > 20 && stamina <= 30) {
-      setCharacter('rabi', 'rabi_laugh', 'おっ、そろそろ腹鳴ってきたんちゃうか？');
-    }
-
     recentHistory.push(diff >= 0 ? 1 : -1);
     if (recentHistory.length > 5) recentHistory.shift();
 
@@ -2294,7 +2300,7 @@ async function startRollProcess() {
     if (diff >= bet * 2) spawnConfetti(26); // DOPA-3
     checkMilestone(); // DOPA-5
     summaryResults.push({ num: i + 1, dice: `${d1},${d2},${d3}`, name: hand.name + (rushTag ? ` [${rushTag}]` : ''), diff });
-    await new Promise(r => setTimeout(r, useFullAnim ? 880 : 480));
+    await new Promise(r => setTimeout(r, useFullAnim ? 880 : (typeof tutoShownNow !== 'undefined' && tutoShownNow ? 1500 : 480)));
     hideImpact();
 
     if (money < 100) {
@@ -2379,6 +2385,9 @@ function closeRetireConfirm() {
 function doRetire() {
   if (isRolling || isGameOver) return;
   closeRetireConfirm();
+  guideStep = -1;
+  const gnb = document.getElementById('guide-next-btn');
+  if (gnb) gnb.style.display = 'none';
   isGameOver = true;
   rushRemaining = 0; rushMultiplier = 1; rushWindows = [];
   saveRanking(peakMoney);
