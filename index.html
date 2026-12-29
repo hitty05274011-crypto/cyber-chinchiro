@@ -1348,6 +1348,42 @@ const RABI_VS_JIJI = [
   '「人の商売の邪魔すんなや。あんたも昔、ここでずっと笑ってたくせに」',
   '「あーーっ！ ええとこやったのに、ホンマ余計なお世話やな！」'
 ];
+// FLOW-1: キレ度・中（HYPER 3倍／4倍の時）
+const RABI_VS_JIJI_MID = [
+  '「あんたなぁ…！ ええRUSHやったんやぞ！？ 分かっとる！？」',
+  '「許さん…！ ワイのRUSH、パーにしやがって…！」'
+];
+// FLOW-1: キレ度・強（6倍以上の時、言葉が悪くなる）
+const RABI_VS_JIJI_HIGH = [
+  '「ふざけんなクソジジイ！！ ワイのRUSH、返せや！！」',
+  '「殺す気かあんた…！ あんなRUSH、一生に一度あるかないかやぞ！！」',
+  '「あ゛ーーっ！！ もう知らん！ あんたなんか大嫌いや！！」'
+];
+// FLOW-1: RUSHを潰された時の、ジジイの買い出しセリフ（フェードイン時）
+const JIJI_FOOD_LINES = [
+  '「腹減ってたら集中出来んじゃろ。…ほれ、飯買ってきたぞ」',
+  '「お前さん、顔が死んどるぞ。メシ食うてからにせえ」',
+  '「サイコロは腹が減っても回るが、人は回らん。…食うとけ」',
+  '「ワシの若い頃にそっくりや…ほれ、買うてきた。黙って食え」'
+];
+async function playJijiFadeIn() {
+  const bet = parseInt(document.getElementById('bet-input').value) || 100;
+  const scale = bet >= 10000 ? 100 : (bet >= 1000 ? 10 : 1);
+  const chosen = JIJI_MENUS.find(m => money >= m.minMoney * scale);
+  if (!chosen) return false;
+  playBgm('jiji');
+  sfxJijiAppear();
+  const img = document.getElementById('char-img');
+  img.style.transition = 'opacity .45s';
+  img.style.opacity = '0';
+  await new Promise(r => setTimeout(r, 460));
+  setCharacter('jiji', chosen.img, JIJI_FOOD_LINES[Math.floor(Math.random() * JIJI_FOOD_LINES.length)]);
+  img.style.opacity = '1';
+  await new Promise(r => setTimeout(r, 1500));
+  img.style.transition = '';
+  img.style.opacity = '';
+  return true;
+}
 
 let money = 100000;
 let peakMoney = 100000;
@@ -2004,14 +2040,16 @@ function closeRushResult() {
   document.getElementById('rush-result-modal').classList.remove('active');
   if (pendingJijiAfterModal) {
     const wasRushKilled = pendingJijiAfterModal.wasRushKilled;
+    const pTier = pendingJijiAfterModal.tier || 1;
+    const pIntro = !!pendingJijiAfterModal.introShown;
     pendingJijiAfterModal = null;
-    triggerJijiEvent(wasRushKilled);
+    triggerJijiEvent(wasRushKilled, pTier, pIntro);
   } else {
     syncBgmForState();
   }
 }
 
-async function triggerJijiEvent(wasRushKilled = false) {
+async function triggerJijiEvent(wasRushKilled = false, tier = 1, introShown = false) { // FLOW-1
   if (isGameOver) return;
   // イベント開始〜モーダル表示までロール／リタイア入力をガード（カットインは入力を遮断しないため）
   isRolling = true;
@@ -2025,9 +2063,11 @@ async function triggerJijiEvent(wasRushKilled = false) {
     unlockControls();
     return;
   }
-  playBgm('jiji');
-  sfxJijiAppear();
-  await showCutin('purple', chosen.img, 'クソジジイ乱入！', wasRushKilled ? '「ほれ、冷やされたか？」' : '「腹減っとるんじゃろ！」', true, 1100);
+  if (!introShown) {
+    playBgm('jiji');
+    sfxJijiAppear();
+    await showCutin('purple', chosen.img, 'クソジジイ乱入！', wasRushKilled ? '「ほれ、冷やされたか？」' : '「腹減っとるんじゃろ！」', true, 1100);
+  }
 
   stats.jijiVisits++;
   money -= chosen.cost * jijiScale;
@@ -2044,7 +2084,7 @@ async function triggerJijiEvent(wasRushKilled = false) {
   }
 
   const subLine = JIJI_SUB_LINES[Math.floor(Math.random() * JIJI_SUB_LINES.length)];
-  const banterPool = wasRushKilled ? RABI_VS_JIJI.slice(0, 2) : RABI_VS_JIJI;
+  const banterPool = !wasRushKilled ? RABI_VS_JIJI : (tier >= 3 ? RABI_VS_JIJI_HIGH : (tier === 2 ? RABI_VS_JIJI_MID : RABI_VS_JIJI)); // FLOW-1: キレ度で切替
   const banter = banterPool[Math.floor(Math.random() * banterPool.length)];
   setCharacter('jiji', chosen.img, chosen.msg, subLine);
 
@@ -2333,7 +2373,8 @@ async function startRollProcess() {
       triggerJiji = true;
       if (isRushActive()) {
         jijiKilledRush = true;
-        endRushInfo = { reason: 'クソジジイの乱入でRUSH強制終了…！', spins: rushSpins, profit: rushProfit, fromJiji: true };
+        const killedTier = rushMultiplier >= 6 ? 3 : (rushMultiplier >= 4 || rushWindows.some(w => w.mult >= 3) ? 2 : 1); // FLOW-1: キレ度
+        endRushInfo = { reason: 'クソジジイの乱入でRUSH強制終了…！', spins: rushSpins, profit: rushProfit, fromJiji: true, tier: killedTier };
         rushWindows = []; rushRemaining = 0; rushMultiplier = 1; rushSpins = 0; rushProfit = 0;
         rushTag = 'ジジイ終了';
       }
@@ -2363,9 +2404,13 @@ async function startRollProcess() {
     }
 
     if (endRushInfo) {
-      if (endRushInfo.fromJiji) await playRushStopEffect(); // STOP-1: ジジイにRUSHを止められた瞬間の専用演出
+      let introShown = false;
+      if (endRushInfo.fromJiji) {
+        introShown = await playJijiFadeIn(); // FLOW-1: 原因（ジジイ登場＋買い出しセリフ）を結果表示より先に見せる。買い出し不成立時はfalseで現行フロー
+        await playRushStopEffect(); // STOP-1: ジジイにRUSHを止められた瞬間の専用演出
+      }
       unlockControls();
-      if (triggerJiji) pendingJijiAfterModal = { wasRushKilled: jijiKilledRush };
+      if (triggerJiji) pendingJijiAfterModal = { wasRushKilled: jijiKilledRush, tier: endRushInfo.tier || 1, introShown };
       showRushResultModal(endRushInfo.reason, endRushInfo.spins, endRushInfo.profit, endRushInfo.fromJiji);
       return;
     }
