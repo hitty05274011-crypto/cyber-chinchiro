@@ -556,6 +556,15 @@ html, body {
   from { opacity: 0.35; }
   to { opacity: 0.95; }
 }
+/* DOPA-8: 重なり（倍の倍）最高潮演出 */
+.cutin-band.stack { background: linear-gradient(90deg, #ff2e63, #ffa502, #2ed573, #08d9d6, #8e44ad, #ff2e63); background-size: 300% 100%; animation: stackBandShift 0.6s linear infinite; }
+@keyframes stackBandShift { from { background-position: 0% 0; } to { background-position: 300% 0; } }
+.cutin-band.stack .cutin-text { font-size: 2.1rem; text-shadow: 0 0 18px #fff, 0 2px 0 rgba(0,0,0,.35); }
+.screen-flash.rainbow { background: radial-gradient(circle, #fff 0%, #ffa502 35%, #ff2e63 60%, #8e44ad 85%, transparent 100%); animation: flashAnim 0.7s ease-out; }
+#rush-banner.mult-pop { animation: multPop 0.6s ease-out; }
+@keyframes multPop { 0% { transform: scale(1); } 35% { transform: scale(1.16); } 100% { transform: scale(1); } }
+/* TUTO-1: 初回ガイドの「つぎへ」ボタン */
+#guide-next-btn { display: none; margin-top: 8px; padding: 8px 22px; font-size: 0.95rem; font-weight: bold; color: #0b0b14; background: linear-gradient(90deg, #08d9d6, #2ed573); border: none; border-radius: 999px; cursor: pointer; box-shadow: 0 0 14px rgba(8,217,214,.55); }
 /* ===== DOPA追加CSSここまで ===== */
 
 /* ===== STOP-1追加CSS（RUSHがジジイに止められる瞬間の専用演出・単独で削除可） ===== */
@@ -1059,6 +1068,7 @@ html, body {
         <div class="speaker-tag" id="speaker-tag">さいラビ</div>
         <div class="dialogue-text" id="dialogue-text">ようこそやで！ 掛け金決めて振ってみぃや。</div>
         <div class="dialogue-sub" id="dialogue-sub"></div>
+        <button id="guide-next-btn" onclick="advanceGuide()">つぎへ ▶</button>
       </div>
     </div>
 
@@ -1148,7 +1158,7 @@ html, body {
       <p class="rule-text">
         ・ゾロ目で<b>NEON RUSH（2倍・+15回）</b>、ピンゾロで<b>HYPER RUSH（3倍・+15回）</b>！<br>
         ・突入＆上乗せ時はワイの差し入れで<b>満腹度100%回復</b>。<br>
-        ・RUSH中にゾロ目／ピンゾロを引くと、<b>そこから新しい15回の窓</b>が始まる。窓が重なった分は<b>倍率が掛け算</b>（2倍×2倍＝4倍、2倍×3倍＝6倍…<b>上限なし</b>）。<br>
+        ・RUSH中にまたゾロ目／ピンゾロを引くと、<b>そこから新しい15回</b>が始まって、重なった分は<b>倍率が掛け算</b>になるんや（2倍×2倍＝4倍、2倍×3倍＝6倍…<b>上限なし</b>）。さいラビ曰く「<b>倍の倍や！</b>」。<br>
         ・RUSH中の満腹度変化：<b>メナシ -8% ／ 通常 -2% ／ シゴロ 0% ／ ヒフミ -15%＆終了</b>。
       </p>
       <div class="rule-section-title">■ 満腹度とクソジジイ</div>
@@ -1525,6 +1535,101 @@ async function playRushStopEffect() {
 }
 // ===== STOP-1追加JSここまで =====
 
+// ===== DOPA-8追加JS（重なり＝「倍の倍」最高潮演出・演出のみ・単独で削除可） =====
+function sfxStackJingle(level) {
+  const shift = Math.pow(2, Math.min(level - 2, 3) * 2 / 12);
+  [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => playTone(f * shift, 0.18, 'sawtooth', 0.22, null, i * 0.06));
+  [2093, 2637, 3136].forEach((f, i) => playTone(f * shift, 0.3, 'square', 0.14, null, 0.4 + i * 0.09));
+  playTone(65, 0.5, 'sine', 0.34, 32, 0);
+  playTone(98, 0.4, 'sine', 0.26, 49, 0.36);
+}
+async function playStackEffect(stackCount) {
+  const calc = rushWindows.map(w => `${w.mult}倍`).join(' × ') + ` ＝ ${rushMultiplier}倍！！`;
+  triggerFlash(rushMultiplier >= 6 ? 'rainbow' : 'gold');
+  if (rushMultiplier >= 8) triggerCameraShake();
+  if (navigator.vibrate) navigator.vibrate([70, 40, 160]);
+  sfxStackJingle(stackCount);
+  spawnConfetti(rushMultiplier >= 6 ? 64 : 40);
+  const banner = document.getElementById('rush-banner');
+  if (banner) { banner.classList.remove('mult-pop'); void banner.offsetWidth; banner.classList.add('mult-pop'); }
+  await showCutin('stack', 'rabi_shock', '倍の倍や！！', calc, false, 1300);
+}
+// ===== DOPA-8追加JSここまで =====
+
+// ===== TUTO-1追加JS（さいラビのチュートリアル機能・単独で削除可） =====
+const TUTO_KEY = 'cyber_chinchiro_tutorial_v1';
+let tuto = { guide: false, hands: {}, hints: {}, stack: false };
+try { const t = JSON.parse(localStorage.getItem(TUTO_KEY)); if (t) tuto = Object.assign(tuto, t); } catch (e) {}
+function saveTuto() { try { localStorage.setItem(TUTO_KEY, JSON.stringify(tuto)); } catch (e) {} }
+function tutoSub(key, text) {
+  if (tuto.hints[key]) return;
+  tuto.hints[key] = true; saveTuto();
+  const el = document.getElementById('dialogue-sub');
+  if (el) el.textContent = (el.textContent ? el.textContent + ' ' : '') + text;
+}
+const HAND_TUTO = {
+  'ピンゾロ': '▶ピンゾロ！ 配当10倍＋HYPER RUSH（3倍）。この台で一番デカい役や',
+  'ゾロ目': '▶ゾロ目！ 配当5倍＋NEON RUSH（2倍・15回）突入や',
+  'シゴロ': '▶シゴロ（4-5-6）！ 配当3倍で、満腹度も減らんお得な役やで',
+  '通常の目': '▶2個揃いの通常の目。配当1.5倍、悪ない出発や',
+  'ヒフミ': '▶ヒフミ（1-2-3）…一番アカン役。通常は-2倍、RUSH中はRUSHも終わるで',
+  'メナシ': '▶メナシは役なしで掛け金没収。次で取り返すんや'
+};
+const GUIDE_STEPS = [
+  { expr: 'rabi_explain', text: 'ようこそやで！ ワイがさいラビ。この台の遊び方、順に教えたるわ。「つぎへ」で進めてな' },
+  { expr: 'rabi_explain', text: 'まず下のボタンで掛け金を決めるんや。最初は無理のない額がええ。長く遊ぶのがコツやで' },
+  { expr: 'rabi_explain', text: '決めたら「振る」ボタンや。サイは3つ振って、赤サイが最後に止まる。最後まで目ぇ離すなよ？' },
+  { expr: 'rabi_shy', text: '3つ揃えば役や！ ゾロ目はRUSH突入、ピンゾロ（1-1-1）は一番デカい当たりやで' },
+  { expr: 'rabi_explain', text: 'RUSH中にまた揃えると倍率が重なる。「倍の倍や！」…これがこの台の一番熱いとこや' },
+  { expr: 'rabi_laugh', text: '満腹度が20%以下になるとクソジジイが乱入してくる。RUSH中やと強制終了やから、腹具合はよう見ときや' },
+  { expr: 'rabi_default', text: 'ほな、実際に振ってみぃや！ ワイが見とるから安心しな' }
+];
+let guideStep = -1;
+function startGuideIfNeeded() {
+  if (tuto.guide || guideStep >= 0) return;
+  guideStep = 0;
+  showGuideStep();
+}
+function showGuideStep() {
+  const s = GUIDE_STEPS[guideStep];
+  setCharacter('rabi', s.expr, s.text);
+  document.getElementById('guide-next-btn').style.display = 'inline-block';
+  document.getElementById('btn-roll').disabled = true;
+  document.querySelectorAll('.btn-preset').forEach(b => b.disabled = true);
+}
+function advanceGuide() {
+  guideStep++;
+  if (guideStep >= GUIDE_STEPS.length) {
+    tuto.guide = true; saveTuto(); guideStep = -1;
+    document.getElementById('guide-next-btn').style.display = 'none';
+    document.getElementById('btn-roll').disabled = false;
+    document.querySelectorAll('.btn-preset').forEach(b => b.disabled = false);
+  } else {
+    showGuideStep();
+  }
+}
+let lastActionTs = Date.now();
+let lastIdleLineTs = 0;
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { lastActionTs = Date.now(); }, { passive: true }));
+const IDLE_LINES = [
+  'ぼーっとしとると満腹度は減らへんけど、運も逃げるで？ 掛け金決めて振ってみぃや',
+  '迷っとるなら小さい額からや。ワイが横で見とるけん',
+  '赤サイの止まり方、よう見とくんやで。次の一手はそこからや'
+];
+setInterval(() => {
+  if (guideStep >= 0 || isRolling || isGameOver) return;
+  const ss = document.getElementById('start-screen');
+  if (ss && ss.style.display !== 'none') return;
+  if (document.querySelector('.modal.active')) return;
+  const now = Date.now();
+  if (now - lastActionTs > 40000 && now - lastIdleLineTs > 60000) {
+    lastIdleLineTs = now;
+    setCharacter('rabi', 'rabi_default', IDLE_LINES[Math.floor(Math.random() * IDLE_LINES.length)]);
+  }
+}, 5000);
+// ===== TUTO-1追加JSここまで =====
+
+
 // ===== UI / Dice =====
 const pipPatterns = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const faceRotations = { 1: {x:0,y:0}, 6: {x:0,y:-180}, 2: {x:0,y:90}, 5: {x:0,y:-90}, 3: {x:-90,y:0}, 4: {x:90,y:0} };
@@ -1688,6 +1793,7 @@ function startGame() {
   updateUI();
   saveState();
   syncBgmForState();
+  startGuideIfNeeded();
 }
 
 function continueGame() {
@@ -1709,6 +1815,7 @@ function continueGame() {
   setCharacter('rabi', isRushActive() ? 'rabi_shy' : 'rabi_default', isRushActive() ? 'まだRUSH中やで！ 熱いまま突き抜けろや！' : 'おかえり〜！ さあ続き振ろうや！');
   updateUI();
   syncBgmForState();
+  startGuideIfNeeded();
 }
 
 function resetGame() {
@@ -1883,7 +1990,8 @@ async function triggerJijiEvent(wasRushKilled = false) {
   }
 
   const subLine = JIJI_SUB_LINES[Math.floor(Math.random() * JIJI_SUB_LINES.length)];
-  const banter = RABI_VS_JIJI[Math.floor(Math.random() * RABI_VS_JIJI.length)];
+  const banterPool = wasRushKilled ? RABI_VS_JIJI.slice(0, 2) : RABI_VS_JIJI;
+  const banter = banterPool[Math.floor(Math.random() * banterPool.length)];
   setCharacter('jiji', chosen.img, chosen.msg, subLine);
 
   document.getElementById('jiji-modal-title').textContent = wasRushKilled ? 'クソジジイがRUSHを潰しに来た！' : 'クソジジイが勝手に買ってきた！';
@@ -2086,12 +2194,22 @@ async function startRollProcess() {
         if (!prevRush) { rushProfit = diff; rushSpins = 0; }
         rushWindows.push({ mult: RUSH_MAX_MULT, left: RUSH_BASE_COUNT });
         syncRushDerived();
+        const stackCountP = rushWindows.length;
+        const isStackP = prevRush && stackCountP >= 2;
         stamina = 100.0;
         note = prevRush ? 'HYPER +15回＆満腹100%再回復！' : 'HYPER RUSH突入！(3倍・満腹回復)';
         rushTag = prevRush ? 'HYPER+15' : 'HYPER突入';
-        sfxRushIn(); // DOPA-4
-        await showCutin('gold', 'rabi_shock', prevRush ? `+15回 上乗せ!! 配当${rushMultiplier}倍` : 'HYPER RUSH 3倍!!', '満腹度 100% 再回復！', false, 1100);
+        if (isStackP) { await playStackEffect(stackCountP); }
+        else {
+          sfxRushIn(); // DOPA-4
+          await showCutin('gold', 'rabi_shock', prevRush ? `+15回 上乗せ!! 配当${rushMultiplier}倍` : 'HYPER RUSH 3倍!!', '満腹度 100% 再回復！', false, 1100);
+        }
         setCharacter('rabi', 'rabi_shock', 'は！？ピンゾロ！？ ま、おまえが絶頂からどん底に落ちるとこ見たいから、体力回復させたるわ！', '（…ホンマに持っとるな、こいつ…）');
+        if (isStackP) {
+          if (!tuto.stack) { tuto.stack = true; saveTuto(); setCharacter('rabi', 'rabi_shock', `おっ、重なった！ これが「倍の倍や！」や。RUSHが重なると配当が掛け算になって、今${rushMultiplier}倍やで！`); }
+          else if (stackCountP >= 3) setCharacter('rabi', 'rabi_shock', 'まだ重なるんか！？ おまえ、今日は持っとるどころの話やないで…');
+          else setCharacter('rabi', 'rabi_shock', `倍の倍や！！ 見たか今の！ 配当${rushMultiplier}倍やで！`);
+        }
       } else if (hand.name === 'ゾロ目') {
         stats.rushCount++;
         sfxKyuin();
@@ -2099,12 +2217,22 @@ async function startRollProcess() {
         if (!prevRush) { rushProfit = diff; rushSpins = 0; }
         rushWindows.push({ mult: 2, left: RUSH_BASE_COUNT });
         syncRushDerived();
+        const stackCountZ = rushWindows.length;
+        const isStackZ = prevRush && stackCountZ >= 2;
         stamina = 100.0;
         note = prevRush ? `RUSH +15回＆満腹100%再回復！` : 'NEON RUSH突入！(2倍・満腹回復)';
         rushTag = prevRush ? 'RUSH+15' : 'RUSH突入';
-        sfxRushIn(); // DOPA-4
-        await showCutin('gold', 'rabi_shy', prevRush ? `+15回 追撃!! 配当${rushMultiplier}倍` : 'NEON RUSH 2倍!!', 'さいラビの差し入れ（満腹100%）', false, 1000);
+        if (isStackZ) { await playStackEffect(stackCountZ); }
+        else {
+          sfxRushIn(); // DOPA-4
+          await showCutin('gold', 'rabi_shy', prevRush ? `+15回 追撃!! 配当${rushMultiplier}倍` : 'NEON RUSH 2倍!!', 'さいラビの差し入れ（満腹100%）', false, 1000);
+        }
         setCharacter('rabi', 'rabi_shy', 'ゾロ目やんけ…。ほれ、差し入れや。おまえが勝って、どん底に落ちるとこ見たいからな！');
+        if (isStackZ) {
+          if (!tuto.stack) { tuto.stack = true; saveTuto(); setCharacter('rabi', 'rabi_shock', `おっ、重なった！ これが「倍の倍や！」や。RUSHが重なると配当が掛け算になって、今${rushMultiplier}倍やで！`); }
+          else if (stackCountZ >= 3) setCharacter('rabi', 'rabi_shock', 'まだ重なるんか！？ おまえ、今日は持っとるどころの話やないで…');
+          else setCharacter('rabi', 'rabi_shock', `倍の倍や！！ 見たか今の！ 配当${rushMultiplier}倍やで！`);
+        }
       } else if (hand.name === 'シゴロ') {
         sfxCoinWin();
         setCharacter('rabi', 'rabi_shy', 'おっ、シゴロか！ ちょっとだけやったら勝ってもええで。…ちょっとだけな！');
@@ -2125,6 +2253,17 @@ async function startRollProcess() {
         rushTag = 'RUSH完走';
       }
     }
+
+    // TUTO-1: 役の初見説明（各役1回だけ・サブ行へ）
+    if (HAND_TUTO[hand.name] && !tuto.hands[hand.name]) {
+      tuto.hands[hand.name] = true; saveTuto();
+      const subEl = document.getElementById('dialogue-sub');
+      if (subEl) subEl.textContent = (subEl.textContent ? subEl.textContent + ' ' : '') + HAND_TUTO[hand.name];
+    }
+    // TUTO-1: 状況ヒント（各1回だけ）
+    if (stamina <= 30 && stamina > 20) tutoSub('stamina30', '▶満腹度が20%以下になるとジジイが乱入して、RUSH中やと強制終了やで');
+    if (money < 50000) tutoSub('halfMoney', '▶所持金が半分切ったで。掛け金を下げると長持ちするで');
+    if (isRushActive()) tutoSub('rushFirst', '▶RUSH中は配当が倍！ RUSH中にまた揃えると倍率が重なるで');
 
     // 満腹度20%以下でクソジジイ乱入（RUSH中なら強制終了！）
     let triggerJiji = false;
