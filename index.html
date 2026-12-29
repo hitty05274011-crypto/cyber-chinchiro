@@ -490,8 +490,73 @@ html, body {
   transition: transform 0.42s cubic-bezier(0.15, 0.9, 0.25, 1);
 }
 .dice-box.red-aura {
-  filter: drop-shadow(0 0 10px rgba(255, 46, 99, 0.9));
+  /* filterはpreserve-3dを強制flat化してサイコロが消えるため、box-shadowで代用 */
+  box-shadow: 0 0 14px 6px rgba(255, 46, 99, 0.85);
+  border-radius: 8px;
 }
+
+/* ===== DOPA追加CSS（演出のみ・数値不変。各DOPA単位で削除可） ===== */
+/* DOPA-1: 赤サイ最終停止パルス */
+@keyframes finalStopPulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 46, 99, 0.95); }
+  100% { box-shadow: 0 0 30px 14px rgba(255, 46, 99, 0); }
+}
+.dice-box.final-stop { animation: finalStopPulse 0.48s ease-out; }
+/* DOPA-2: リーチ中の赤サイ発光パルス */
+@keyframes reachGlowPulse {
+  0% { box-shadow: 0 0 4px 1px rgba(255, 46, 99, 0.45); }
+  100% { box-shadow: 0 0 20px 8px rgba(255, 46, 99, 0.95); }
+}
+.dice-box.reach-glow { animation: reachGlowPulse 0.36s infinite alternate ease-in-out; }
+/* DOPA-3: 紙吹雪 */
+.confetti-p {
+  position: absolute;
+  top: -24px;
+  width: 8px;
+  height: 13px;
+  z-index: 90;
+  pointer-events: none;
+  border-radius: 2px;
+  animation-name: confettiFall;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes confettiFall {
+  to { transform: translateY(105dvh) rotate(720deg); }
+}
+/* DOPA-6: ボタンの手応え */
+.btn-roll { transition: transform 0.08s ease; }
+.btn-roll:active { transform: scale(0.96); }
+.btn-preset:active { transform: scale(0.93); }
+/* DOPA-7: RUSH中の画面端パルスグロー */
+.app-container.rush-active::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 24;
+  box-shadow: inset 0 0 34px 6px rgba(255, 46, 99, 0.5);
+  animation: rushEdgePulse 0.9s infinite alternate ease-in-out;
+}
+.app-container.hyper-active::before {
+  box-shadow: inset 0 0 46px 12px rgba(255, 165, 2, 0.65);
+}
+@keyframes rushEdgePulse {
+  from { opacity: 0.35; }
+  to { opacity: 0.95; }
+}
+/* ===== DOPA追加CSSここまで ===== */
+
+/* ===== RETIRE-1追加CSS（単独で削除可） ===== */
+.btn-mini.retire-btn { color: #ff6b81; }
+.retire-stat-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 0.95rem;
+}
+/* ===== RETIRE-1追加CSSここまで ===== */
 .dice-face {
   position: absolute;
   width: 44px;
@@ -915,6 +980,7 @@ html, body {
           <button class="btn-mini" id="btn-mute" onclick="toggleMute()">🔊</button>
           <button class="btn-mini" onclick="openRules()">？</button>
           <button class="btn-mini" onclick="openRecords()">🏆</button>
+          <button class="btn-mini retire-btn" id="btn-retire" onclick="openRetireConfirm()">リタイア</button>
         </div>
       </div>
       <div class="stamina-row">
@@ -1092,6 +1158,27 @@ html, body {
   </div>
 
   <!-- ゲームオーバー -->
+  <!-- RETIRE-1: リタイア確認モーダル -->
+  <div class="modal" id="retire-confirm-modal">
+    <div class="modal-content" style="text-align:center;">
+      <div class="modal-title" style="color:#ff6b81;">リタイアしますか？</div>
+      <p id="retire-confirm-text" style="font-size:0.9rem; color:#dfe4ea;"></p>
+      <div style="display:flex; gap:10px; justify-content:center; margin-top:10px;">
+        <button class="btn-sub" style="padding:12px 20px; font-size:1rem;" onclick="closeRetireConfirm()">やめる</button>
+        <button class="btn-main" style="padding:12px 20px; font-size:1rem;" onclick="doRetire()">リタイアする</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RETIRE-1: リタイア結果モーダル -->
+  <div class="modal" id="retire-result-modal">
+    <div class="modal-content" style="text-align:center;">
+      <div class="modal-title" style="color:#ffa502;">リタイア - 最終結果</div>
+      <div id="retire-stats" style="text-align:left; margin:8px 0 12px;"></div>
+      <button class="btn-main" style="padding:12px 24px; font-size:1rem;" onclick="retireToTitle()">タイトルへ戻る</button>
+    </div>
+  </div>
+
   <div class="modal" id="gameover-modal">
     <div class="modal-content" style="text-align:center;">
       <div class="modal-title" style="color:#ff4757;">ゲームオーバー</div>
@@ -1303,6 +1390,47 @@ function sfxJijiAppear() {
   playTone(146, 0.28, 'triangle', 0.22, 98, 0.38);
 }
 
+// ===== DOPA追加JS（演出のみ・数値不変。各DOPA単位で削除可） =====
+// DOPA-1: 赤サイ最終停止の決定音（低音サド＋チッ）
+function sfxFinalStop() {
+  playTone(150, 0.16, 'sine', 0.3, 58, 0);
+  playTone(760, 0.1, 'square', 0.12, 320, 0.02);
+}
+// DOPA-3: 紙吹雪
+function spawnConfetti(n = 24) {
+  const c = document.getElementById('app-container');
+  if (!c) return;
+  const colors = ['#ffa502', '#ff2e63', '#08d9d6', '#f5f6fa', '#2ed573'];
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('div');
+    p.className = 'confetti-p';
+    p.style.left = `${Math.random() * 100}%`;
+    p.style.background = colors[i % colors.length];
+    p.style.animationDuration = `${0.9 + Math.random() * 0.8}s`;
+    p.style.animationDelay = `${Math.random() * 0.25}s`;
+    c.appendChild(p);
+    setTimeout(() => p.remove(), 2400);
+  }
+}
+// DOPA-4: RUSH突入・上乗せジングル
+function sfxRushIn() {
+  [523, 659, 784, 1046, 1318].forEach((f, i) => playTone(f, 0.16, 'sawtooth', 0.2, null, i * 0.07));
+  playTone(1568, 0.4, 'sawtooth', 0.22, null, 0.38);
+}
+// DOPA-5: 所持金マイルストーン祝福
+let lastMilestone = 0;
+const MILESTONES = [200000, 500000, 1000000, 2000000, 5000000, 10000000];
+function checkMilestone() {
+  const m = MILESTONES.filter(v => money >= v).pop() || 0;
+  if (m > lastMilestone) {
+    lastMilestone = m;
+    triggerFlash('gold');
+    spawnConfetti(42);
+    sfxRushIn();
+  }
+}
+// ===== DOPA追加JSここまで =====
+
 // ===== UI / Dice =====
 const pipPatterns = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const faceRotations = { 1: {x:0,y:0}, 6: {x:0,y:-180}, 2: {x:0,y:90}, 5: {x:0,y:-90}, 3: {x:-90,y:0}, 4: {x:90,y:0} };
@@ -1460,6 +1588,7 @@ function startGame() {
   money = 100000; peakMoney = 100000; stamina = 100.0;
   rushRemaining = 0; rushMultiplier = 1; rushProfit = 0; rushSpins = 0;
   recentHistory = []; isGameOver = false; pendingJijiAfterModal = null;
+  lastMilestone = 0; // DOPA-5
   document.getElementById('start-screen').style.display = 'none';
   setCharacter('rabi', 'rabi_explain', 'ようこそやで！ 掛け金決めてサイ振ってみぃや。赤サイが最後に止まるからよう見ときや。');
   updateUI();
@@ -1669,6 +1798,7 @@ function unlockControls() {
 async function startRollProcess() {
   unlockAudio();
   if (isRolling || isGameOver) return;
+  if (navigator.vibrate) navigator.vibrate(12); // DOPA-6
   const bet = parseInt(document.getElementById('bet-input').value);
   const ren = parseInt(document.getElementById('ren-select').value);
   if (isNaN(bet) || bet < 100) {
@@ -1742,12 +1872,14 @@ async function startRollProcess() {
       reachBadge.className = `reach-badge show ${cColor === 'purple' ? 'red' : cColor}`;
       d3El.classList.remove('rolling-3d');
       d3El.classList.add('rolling-slow');
+      d3El.classList.add('reach-glow'); // DOPA-2
       sfxHeartbeat();
       await showCutin(cColor, cutinImg, cutinTitle, hand.name === 'ピンゾロ' ? 'ピンゾロ匂うで…！' : '第3停止・赤サイ！', false, 900);
       await new Promise(r => setTimeout(r, 320));
       bowlArea.classList.remove('reach-mode');
       reachBadge.className = 'reach-badge';
       d3El.classList.remove('rolling-slow');
+      d3El.classList.remove('reach-glow'); // DOPA-2
     } else {
       await new Promise(r => setTimeout(r, useFullAnim ? 240 : 120));
       d3El.classList.remove('rolling-3d');
@@ -1755,6 +1887,9 @@ async function startRollProcess() {
 
     set3DDiceResult('dice3', d3);
     sfxDiceStop();
+    d3El.classList.add('final-stop'); // DOPA-1
+    setTimeout(() => d3El.classList.remove('final-stop'), 500); // DOPA-1
+    sfxFinalStop(); // DOPA-1
     triggerCameraShake();
 
     stats.rolls++;
@@ -1815,6 +1950,7 @@ async function startRollProcess() {
         stamina = 100.0;
         note = prevRush ? 'HYPER +15回＆満腹100%再回復！' : 'HYPER RUSH突入！(3倍・満腹回復)';
         rushTag = prevRush ? 'HYPER+15' : 'HYPER突入';
+        sfxRushIn(); // DOPA-4
         await showCutin('gold', 'rabi_shock', prevRush ? '+15回 上乗せ!!' : 'HYPER RUSH 3倍!!', '満腹度 100% 再回復！', false, 1100);
         setCharacter('rabi', 'rabi_shock', 'は！？ピンゾロ！？ ま、おまえが絶頂からどん底に落ちるとこ見たいから、体力回復させたるわ！', '（…ホンマに持っとるな、こいつ…）');
       } else if (hand.name === 'ゾロ目') {
@@ -1827,6 +1963,7 @@ async function startRollProcess() {
         stamina = 100.0;
         note = prevRush ? `RUSH +15回＆満腹100%再回復！` : 'NEON RUSH突入！(2倍・満腹回復)';
         rushTag = prevRush ? 'RUSH+15' : 'RUSH突入';
+        sfxRushIn(); // DOPA-4
         await showCutin('gold', 'rabi_shy', prevRush ? '+15回 追撃!!' : 'NEON RUSH 2倍!!', 'さいラビの差し入れ（満腹100%）', false, 1000);
         setCharacter('rabi', 'rabi_shy', 'ゾロ目やんけ…。ほれ、差し入れや。おまえが勝って、どん底に落ちるとこ見たいからな！');
       } else if (hand.name === 'シゴロ') {
@@ -1871,6 +2008,8 @@ async function startRollProcess() {
     syncBgmForState();
 
     showImpact(hand.name, diff, note, hand.name === 'ピンゾロ' || hand.name === 'ゾロ目');
+    if (diff >= bet * 2) spawnConfetti(26); // DOPA-3
+    checkMilestone(); // DOPA-5
     summaryResults.push({ num: i + 1, dice: `${d1},${d2},${d3}`, name: hand.name + (rushTag ? ` [${rushTag}]` : ''), diff });
     await new Promise(r => setTimeout(r, useFullAnim ? 880 : 480));
     hideImpact();
@@ -1939,6 +2078,48 @@ function openRecords() {
   document.getElementById('records-modal').classList.add('active');
 }
 function closeRecords() { document.getElementById('records-modal').classList.remove('active'); }
+
+// ===== RETIRE-1追加JS（単独で削除可） =====
+function openRetireConfirm() {
+  if (isRolling || isGameOver) return;
+  const t = document.getElementById('retire-confirm-text');
+  t.textContent = isRushActive()
+    ? `RUSH中（残り${rushRemaining}回・配当${rushMultiplier}倍）です。残り回数を放棄して、所持金 ${money.toLocaleString()}円 で終了します。`
+    : `所持金 ${money.toLocaleString()}円 で終了します。`;
+  document.getElementById('retire-confirm-modal').classList.add('active');
+}
+function closeRetireConfirm() {
+  document.getElementById('retire-confirm-modal').classList.remove('active');
+}
+function doRetire() {
+  if (isRolling || isGameOver) return;
+  closeRetireConfirm();
+  isGameOver = true;
+  rushRemaining = 0; rushMultiplier = 1;
+  saveRanking(peakMoney);
+  saveState(); // isGameOver=true のためセーブデータは削除される（ゲームオーバー時と同一扱い）
+  Object.values(bgmEls).forEach(a => a.pause());
+  const rows = [
+    ['最終所持金', `${money.toLocaleString()}円`],
+    ['最高所持金', `${peakMoney.toLocaleString()}円`],
+    ['総ロール数', `${stats.rolls}回`],
+    ['勝利数', `${stats.wins}回`],
+    ['ピンゾロ', `${stats.pinzoro}回`],
+    ['RUSH突入', `${stats.rushCount}回`],
+    ['クソジジイ来訪', `${stats.jijiVisits}回`]
+  ];
+  document.getElementById('retire-stats').innerHTML =
+    rows.map(r => `<div class="retire-stat-row"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
+  document.getElementById('retire-result-modal').classList.add('active');
+  checkContinueButton();
+}
+function retireToTitle() {
+  document.getElementById('retire-result-modal').classList.remove('active');
+  document.getElementById('start-screen').style.display = '';
+  checkContinueButton();
+  syncBgmForState();
+}
+// ===== RETIRE-1追加JSここまで =====
 
 function triggerGameOver(reason, type) {
   isGameOver = true;
