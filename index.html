@@ -264,17 +264,20 @@ html, body {
   justify-content: space-between;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 .money-display {
-  font-size: 1.12rem;
+  font-size: clamp(0.8rem, 4.2vw, 1.12rem);
   font-weight: 900;
   color: var(--gold);
   white-space: nowrap;
+  min-width: 0;
 }
 .header-btns {
   display: flex;
   gap: 5px;
   align-items: center;
+  flex-shrink: 0;
 }
 .btn-mini {
   background: #232338;
@@ -291,6 +294,14 @@ html, body {
   background: #08d9d6;
   color: #08080e;
   border-color: #08d9d6;
+}
+/* 狭幅（〜430px）ではヘッダーを圧縮し、所持金が何桁でもリタイアボタンまで欠けずに収める */
+@media (max-width: 430px) {
+  .status-bar { padding: 8px 6px; }
+  .status-top { gap: 4px; }
+  .money-display { font-size: clamp(0.72rem, 3.9vw, 0.95rem); letter-spacing: -0.02em; }
+  .header-btns { gap: 3px; }
+  .btn-mini { padding: 4px 5px; font-size: 0.66rem; }
 }
 .stamina-row {
   display: flex;
@@ -546,6 +557,51 @@ html, body {
   to { opacity: 0.95; }
 }
 /* ===== DOPA追加CSSここまで ===== */
+
+/* ===== STOP-1追加CSS（RUSHがジジイに止められる瞬間の専用演出・単独で削除可） ===== */
+/* 彩度を抜く層：filterはサイコロのpreserve-3dを壊すため、mix-blend-modeで代用 */
+.stop-desat {
+  position: absolute;
+  inset: 0;
+  background: #7f7f7f;
+  mix-blend-mode: saturation;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 95;
+  transition: opacity 0.07s linear;
+}
+.stop-desat.show { opacity: 1; }
+.stop-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 96;
+}
+.stop-overlay.show { opacity: 1; }
+.stop-text {
+  font-size: 2.5rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: #f5f6fa;
+  text-shadow: 0 0 16px rgba(155, 89, 182, 0.95), 0 0 42px rgba(155, 89, 182, 0.6), 0 4px 0 rgba(0, 0, 0, 0.55);
+}
+.stop-overlay.show .stop-text { animation: stopSlam 0.9s cubic-bezier(0.16, 1.2, 0.3, 1) both; }
+@keyframes stopSlam {
+  0% { transform: rotate(-4deg) scale(2.6); opacity: 0; }
+  18% { transform: rotate(-4deg) scale(1); opacity: 1; }
+  30% { transform: rotate(-4deg) scale(1.07); }
+  45% { transform: rotate(-4deg) scale(1); }
+  100% { transform: rotate(-4deg) scale(1); opacity: 1; }
+}
+/* 動きをピタッと止める（サイコロ・画面端グローのアニメーションを凍結） */
+.app-container.rush-stop .dice-box,
+.app-container.rush-stop::before { animation-play-state: paused !important; }
+/* ===== STOP-1追加CSSここまで ===== */
 
 /* ===== RETIRE-1追加CSS（単独で削除可） ===== */
 .btn-mini.retire-btn { color: #ff6b81; }
@@ -832,7 +888,7 @@ html, body {
   cursor: pointer;
   box-shadow: 0 4px 18px rgba(255, 165, 2, 0.5), inset 0 2px 0 rgba(255,255,255,0.35);
 }
-.btn-roll:active:not(:disabled) { transform: translateY(2px) scale(0.99); }
+.btn-roll:active:not(:disabled) { transform: translateY(2px) scale(0.96); }
 .btn-roll:disabled { background: #36364a; opacity: 0.55; cursor: not-allowed; box-shadow: none; }
 
 /* モーダル共通 */
@@ -1027,6 +1083,12 @@ html, body {
         <div class="impact-title" id="impact-title">ピンゾロ</div>
         <div class="impact-diff text-plus" id="impact-diff">+90,000円</div>
         <div class="impact-note" id="impact-note"></div>
+      </div>
+
+      <!-- STOP-1: RUSH強制終了の瞬間演出（彩度抜き層＋叩きつけ文字） -->
+      <div class="stop-desat" id="stop-desat"></div>
+      <div class="stop-overlay" id="stop-overlay">
+        <div class="stop-text">RUSH 強制終了</div>
       </div>
 
       <div class="bowl" id="bowl">
@@ -1298,7 +1360,7 @@ function syncBgmForState() {
   if (isMuted) return;
   if (document.getElementById('start-screen').style.display !== 'none') {
     playBgm('title');
-  } else if (document.getElementById('jiji-modal').classList.contains('active') || (!isRushActive() && stamina <= 30)) {
+  } else if (document.getElementById('jiji-modal').classList.contains('active') || (!isRushActive() && stamina <= 20)) {
     playBgm('jiji');
   } else if (rushMultiplier >= 3 && rushRemaining > 0) {
     playBgm('hyper');
@@ -1431,6 +1493,31 @@ function checkMilestone() {
 }
 // ===== DOPA追加JSここまで =====
 
+// ===== STOP-1追加JS（RUSHがジジイに止められる瞬間の専用演出・単独で削除可） =====
+// STOP-1: 急ブレーキSE（レコードが止まるような下降スクラッチ＋叩きつけの重低音）
+function sfxRushStop() {
+  playTone(1600, 0.3, 'sawtooth', 0.2, 140, 0);
+  playTone(1100, 0.18, 'square', 0.13, 90, 0.1);
+  playTone(95, 0.32, 'sine', 0.3, 38, 0.16);
+  playTone(220, 0.08, 'square', 0.15, 60, 0.16);
+}
+// STOP-1: 彩度が抜け、動きが止まり、「RUSH 強制終了」が叩きつけられる（約1秒）
+async function playRushStopEffect() {
+  const c = document.getElementById('app-container');
+  const desat = document.getElementById('stop-desat');
+  const ov = document.getElementById('stop-overlay');
+  sfxRushStop();
+  triggerCameraShake();
+  c.classList.add('rush-stop');
+  desat.classList.add('show');
+  ov.classList.add('show');
+  await new Promise(r => setTimeout(r, 1000));
+  c.classList.remove('rush-stop');
+  desat.classList.remove('show');
+  ov.classList.remove('show');
+}
+// ===== STOP-1追加JSここまで =====
+
 // ===== UI / Dice =====
 const pipPatterns = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const faceRotations = { 1: {x:0,y:0}, 6: {x:0,y:-180}, 2: {x:0,y:90}, 5: {x:0,y:-90}, 3: {x:-90,y:0}, 4: {x:90,y:0} };
@@ -1551,7 +1638,7 @@ function generateDiceOrdered(handName) {
 function saveState() {
   if (isGameOver) { localStorage.removeItem(SAVE_KEY); return; }
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ money, peakMoney, stamina, rushRemaining, rushMultiplier, rushProfit, rushSpins, recentHistory }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ money: Math.max(0, money), peakMoney, stamina, rushRemaining, rushMultiplier, rushProfit, rushSpins, recentHistory }));
     localStorage.setItem(STATS_KEY, JSON.stringify(stats));
   } catch (e) {}
 }
@@ -1606,6 +1693,7 @@ function continueGame() {
     recentHistory = s.recentHistory || [];
   } catch (e) { startGame(); return; }
   isGameOver = false; pendingJijiAfterModal = null;
+  lastMilestone = MILESTONES.filter(v => money >= v).pop() || 0; // DOPA-5: 再開時点の所持金で初期化し、節目を跨いだ時だけ発動させる
   document.getElementById('start-screen').style.display = 'none';
   setCharacter('rabi', isRushActive() ? 'rabi_shy' : 'rabi_default', isRushActive() ? 'まだRUSH中やで！ 熱いまま突き抜けろや！' : 'おかえり〜！ さあ続き振ろうや！');
   updateUI();
@@ -1637,7 +1725,7 @@ function getNormalStaminaInfo() {
 }
 
 function updateUI() {
-  document.getElementById('money-val').textContent = money.toLocaleString();
+  document.getElementById('money-val').textContent = Math.max(0, money).toLocaleString();
   const c = document.getElementById('app-container');
   const banner = document.getElementById('rush-banner');
   const redDice = document.getElementById('dice3');
@@ -1664,7 +1752,7 @@ function updateUI() {
   if (isRushActive()) {
     badge.textContent = stamina <= 30 ? 'RUSH危!' : 'RUSH中';
     badge.className = `stamina-state ${stamina <= 30 ? 'state-danger' : 'state-rush'}`;
-    document.getElementById('stamina-fill').style.background = stamina <= 25 ? '#9b59b6' : 'linear-gradient(90deg, #08d9d6, #ffa502)';
+    document.getElementById('stamina-fill').style.background = stamina <= 30 ? '#9b59b6' : 'linear-gradient(90deg, #08d9d6, #ffa502)';
   } else if (stamina <= 30) {
     badge.textContent = '空腹接近';
     badge.className = 'stamina-state state-danger';
@@ -1755,9 +1843,14 @@ function closeRushResult() {
 
 async function triggerJijiEvent(wasRushKilled = false) {
   if (isGameOver) return;
+  // イベント開始〜モーダル表示までロール／リタイア入力をガード（カットインは入力を遮断しないため）
+  isRolling = true;
+  document.getElementById('btn-roll').disabled = true;
+  document.querySelectorAll('.btn-preset').forEach(b => b.disabled = true);
   const chosen = JIJI_MENUS.find(m => money >= m.minMoney);
   if (!chosen) {
     triggerGameOver('おにぎりすら買えず、空腹で倒れてしまった…（所持金300円未満）', 'hungry');
+    unlockControls();
     return;
   }
   playBgm('jiji');
@@ -1769,6 +1862,14 @@ async function triggerJijiEvent(wasRushKilled = false) {
   stamina = Math.min(100, stamina + chosen.heal);
   updateUI();
   saveState();
+
+  // 購入で最低ベット（100円）未満になると振れずに詰むため、ゲームオーバーとして処理
+  if (money < 100) {
+    money = 0; updateUI(); // 破産時はその場で0円表示（ロール経路と揃える・仕様v2）
+    triggerGameOver('ジジイの食事代で持ち金が底を尽きてしまった…（破産）', 'bankrupt');
+    unlockControls();
+    return;
+  }
 
   const subLine = JIJI_SUB_LINES[Math.floor(Math.random() * JIJI_SUB_LINES.length)];
   const banter = RABI_VS_JIJI[Math.floor(Math.random() * RABI_VS_JIJI.length)];
@@ -1782,6 +1883,7 @@ async function triggerJijiEvent(wasRushKilled = false) {
   document.getElementById('jiji-rabi-reply-img').src = wasRushKilled ? IMAGES.rabi_shock : IMAGES.rabi_laugh;
   document.getElementById('jiji-rabi-reply').textContent = banter;
   document.getElementById('jiji-modal').classList.add('active');
+  unlockControls();
 }
 function closeJijiModal() {
   document.getElementById('jiji-modal').classList.remove('active');
@@ -1798,6 +1900,12 @@ function unlockControls() {
 async function startRollProcess() {
   unlockAudio();
   if (isRolling || isGameOver) return;
+  // 最低ベット（100円）未満では振れずに詰むため、ゲームオーバーとして処理（旧セーブ復旧時の対策）
+  if (money < 100) {
+    money = 0; updateUI();
+    triggerGameOver('持ち金が底を尽きてしまった…（破産）', 'bankrupt');
+    return;
+  }
   if (navigator.vibrate) navigator.vibrate(12); // DOPA-6
   const bet = parseInt(document.getElementById('bet-input').value);
   const ren = parseInt(document.getElementById('ren-select').value);
@@ -1820,6 +1928,7 @@ async function startRollProcess() {
   for (let i = 0; i < ren; i++) {
     if (money < bet) break;
     const wasRush = isRushActive();
+    const staminaBefore = stamina;
     const curBoost = wasRush ? rushMultiplier : 1;
 
     // 1回ごとに掛け金を引く（途中終了しても未消費分は絶対に減らない）
@@ -1876,6 +1985,20 @@ async function startRollProcess() {
       sfxHeartbeat();
       await showCutin(cColor, cutinImg, cutinTitle, hand.name === 'ピンゾロ' ? 'ピンゾロ匂うで…！' : '第3停止・赤サイ！', false, 900);
       await new Promise(r => setTimeout(r, 320));
+      bowlArea.classList.remove('reach-mode');
+      reachBadge.className = 'reach-badge';
+      d3El.classList.remove('rolling-slow');
+      d3El.classList.remove('reach-glow'); // DOPA-2
+    } else if (isReach && isFast) {
+      // 高速時も通常リーチは短縮版で残す（暗転＋鼓動短め＋第3停止スロー短縮。カットインなし）
+      bowlArea.classList.add('reach-mode');
+      reachBadge.textContent = 'リーチ！';
+      reachBadge.className = 'reach-badge show blue';
+      d3El.classList.remove('rolling-3d');
+      d3El.classList.add('rolling-slow');
+      d3El.classList.add('reach-glow'); // DOPA-2
+      sfxHeartbeat();
+      await new Promise(r => setTimeout(r, 380));
       bowlArea.classList.remove('reach-mode');
       reachBadge.className = 'reach-badge';
       d3El.classList.remove('rolling-slow');
@@ -2000,6 +2123,11 @@ async function startRollProcess() {
       }
     }
 
+    // 接近予兆ゾーン（21〜30%）へ入った瞬間だけ、さいラビが煽る（ゾーン内での連発はしない）
+    if (staminaBefore > 30 && stamina > 20 && stamina <= 30) {
+      setCharacter('rabi', 'rabi_laugh', 'おっ、そろそろ腹鳴ってきたんちゃうか？');
+    }
+
     recentHistory.push(diff >= 0 ? 1 : -1);
     if (recentHistory.length > 5) recentHistory.shift();
 
@@ -2014,7 +2142,8 @@ async function startRollProcess() {
     await new Promise(r => setTimeout(r, useFullAnim ? 880 : 480));
     hideImpact();
 
-    if (money <= 0) {
+    if (money < 100) {
+      // 最低ベット（100円）未満では次の1回が振れずに詰むため、破産として処理（従来の0円判定を拡張）
       money = 0; updateUI();
       triggerGameOver('持ち金が底を尽きてしまった…（破産）', 'bankrupt');
       unlockControls();
@@ -2022,6 +2151,7 @@ async function startRollProcess() {
     }
 
     if (endRushInfo) {
+      if (endRushInfo.fromJiji) await playRushStopEffect(); // STOP-1: ジジイにRUSHを止められた瞬間の専用演出
       unlockControls();
       if (triggerJiji) pendingJijiAfterModal = { wasRushKilled: jijiKilledRush };
       showRushResultModal(endRushInfo.reason, endRushInfo.spins, endRushInfo.profit, endRushInfo.fromJiji);
