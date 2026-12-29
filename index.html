@@ -1079,7 +1079,7 @@ html, body {
       <div class="debt-row" id="debt-row" style="display:none;">
         <span class="debt-label" id="debt-label">返済まで あと1,000,000円</span>
         <div class="debt-bar-bg"><div class="debt-bar-fill" id="debt-fill"></div></div>
-        <button id="btn-repay" onclick="doRepay()" style="display:none;">💴 100万返す</button>
+        <button id="btn-repay" onclick="doRepay()" style="display:none;">💴 300万返す</button>
       </div>
     </div>
 
@@ -1174,9 +1174,9 @@ html, body {
         <tr><td>ピンゾロ (1-1-1)</td><td>約0.5%</td><td><b>10倍</b>＋HYPER RUSH(3倍)</td></tr>
         <tr><td>ゾロ目 (2〜6揃い)</td><td>約2.3%</td><td><b>5倍</b>＋NEON RUSH(2倍)</td></tr>
         <tr><td>シゴロ (4-5-6)</td><td>約2.8%</td><td><b>3倍</b></td></tr>
-        <tr><td>通常の目 (2個揃い)</td><td>約36.0%</td><td><b>1.5倍</b></td></tr>
+        <tr><td>通常の目 (2個揃い)</td><td>約41.7%</td><td><b>1.5倍</b></td></tr>
         <tr><td>ヒフミ (1-2-3)</td><td>約2.8%</td><td><b>-2倍</b>（RUSH中は等倍没収＆終了）</td></tr>
-        <tr><td>メナシ (上記以外)</td><td>約55.6%</td><td>掛け金没収（-1倍）</td></tr>
+        <tr><td>メナシ (上記以外)</td><td>約50.0%</td><td>掛け金没収（-1倍）</td></tr>
       </table>
       <div class="rule-section-title">■ RUSH（確変）ルール</div>
       <p class="rule-text">
@@ -1184,7 +1184,7 @@ html, body {
         ・突入＆上乗せ時はワイの差し入れで<b>満腹度100%回復</b>。<br>
         ・RUSH中にまたゾロ目／ピンゾロを引くと、<b>そこから新しい15回</b>が始まって、重なった分は<b>倍率が掛け算</b>になるんや（2倍×2倍＝4倍、2倍×3倍＝6倍…<b>上限なし</b>）。さいラビ曰く「<b>倍の倍や！</b>」。<br>
         ・RUSH中の満腹度変化：<b>メナシ -8% ／ 通常 -2% ／ シゴロ 0% ／ ヒフミ -15%＆終了</b>。
-        ・ゾロ目リーチで外れる配置の時は「念ボタン」が出る事がある。<b>5秒間（高速時は2.5秒）連打</b>してゲージを貯めると、貯めた分の半分の確率で赤サイが揃い目に変わるんや。
+        ・ゾロ目リーチで外れる配置の時は「念ボタン」が出る事がある。<b>5秒間（高速時は2.5秒）連打</b>してゲージを貯めると、貯めた分の10分の1の確率で赤サイが揃い目に変わるんや。
       </p>
       <div class="rule-section-title">■ 満腹度とクソジジイ</div>
       <p class="rule-text">
@@ -1400,12 +1400,12 @@ const RUSH_BASE_COUNT = 15;
 const RUSH_MAX_MULT = 3;
 
 const PROBABILITY_TABLE = [
-  { name: 'メナシ', rate: 0.556, payout: 0 },
-  { name: '通常の目', rate: 0.360, payout: 1.5 },
-  { name: 'ヒフミ', rate: 0.028, payout: -2 },
-  { name: 'シゴロ', rate: 0.028, payout: 3 },
-  { name: 'ゾロ目', rate: 0.023, payout: 5 },
-  { name: 'ピンゾロ', rate: 0.005, payout: 10 }
+  { name: 'メナシ', rate: 0.5000, payout: 0 },
+  { name: '通常の目', rate: 0.4167, payout: 1.5 },
+  { name: 'ヒフミ', rate: 0.0278, payout: -2 },
+  { name: 'シゴロ', rate: 0.0278, payout: 3 },
+  { name: 'ゾロ目', rate: 0.0231, payout: 5 },
+  { name: 'ピンゾロ', rate: 0.0046, payout: 10 }
 ];
 
 const JIJI_MENUS = [
@@ -1980,7 +1980,7 @@ function startGame() {
   lastMilestone = 0; // DOPA-5
   debtActive = true; stFlags = { m50: false, m90: false, su: false }; // STORY-1
   document.getElementById('start-screen').style.display = 'none';
-  setCharacter('rabi', 'rabi_explain', '借金100万、返すにはこれしかあらへんのや。…ほれ、掛け金決めてサイ振ってみぃや');
+  setCharacter('rabi', 'rabi_explain', '借金300万、返すにはこれしかあらへんのや。…ほれ、掛け金決めてサイ振ってみぃや');
   updateUI();
   saveState();
   syncBgmForState();
@@ -2321,7 +2321,7 @@ async function startRollProcess() {
       // 2つ揃った時だけ：カットイン後も赤サイのスロー回転を長めにし、揃った出目がはっきり見える時間を確保する
       if (nenActive) { // NEN-1: 念ボタン連打（通常5秒）。成功率はゲージの半分（B方式）
         const gauge = await runNenWindow(5000, 2.5);
-        if (Math.random() * 100 < gauge / 2) { d3 = d1; hand = PROBABILITY_TABLE.find(h => h.name === (d1 === 1 ? 'ピンゾロ' : 'ゾロ目')); }
+        if (Math.random() * 100 < gauge / 10) { d3 = d1; hand = PROBABILITY_TABLE.find(h => h.name === (d1 === 1 ? 'ピンゾロ' : 'ゾロ目')); }
       } else {
         await new Promise(r => setTimeout(r, isZoroReach ? 650 : 320));
       }
@@ -2343,7 +2343,7 @@ async function startRollProcess() {
         reachBadge.textContent = '赤サイ激アツ！';
         reachBadge.className = 'reach-badge show red';
         const gauge = await runNenWindow(2500, 5);
-        if (Math.random() * 100 < gauge / 2) { d3 = d1; hand = PROBABILITY_TABLE.find(h => h.name === (d1 === 1 ? 'ピンゾロ' : 'ゾロ目')); }
+        if (Math.random() * 100 < gauge / 10) { d3 = d1; hand = PROBABILITY_TABLE.find(h => h.name === (d1 === 1 ? 'ピンゾロ' : 'ゾロ目')); }
       } else {
         await new Promise(r => setTimeout(r, isZoroReach ? 650 : 380));
       }
@@ -2524,7 +2524,7 @@ async function startRollProcess() {
     summaryResults.push({ num: i + 1, dice: `${d1},${d2},${d3}`, name: hand.name + (rushTag ? ` [${rushTag}]` : ''), diff });
     await new Promise(r => setTimeout(r, useFullAnim ? 880 : (typeof tutoShownNow !== 'undefined' && tutoShownNow ? 1500 : 480)));
     hideImpact();
-    await storyOnMoneyChanged(); // STORY-1: 節目の圧セリフ／100万到達の一瞬の素
+    await storyOnMoneyChanged(); // STORY-1: 節目の圧セリフ／300万到達の一瞬の素
 
     if (money < 100) {
       // 最低ベット（100円）未満では次の1回が振れずに詰むため、破産として処理（従来の0円判定を拡張）
@@ -2682,7 +2682,7 @@ const STORY_BANKRUPT_LINES = [
   '逃げられると思うとる？ …ここから出た奴、ワイは知らんのやけど'
 ];
 const STORY_HUNGER_LINES = [
-  '貴様、100万返す前に死ねるとおもてんの？',
+  '貴様、300万返す前に死ねるとおもてんの？',
   '勝手に死なれてたまるか。借りた分、働いて返してもらうんやからな',
   '飯も食えんようになるまで振るか。…あほやなぁ。でも、そういう奴ほど『使える』んやで',
   '目ぇ見せてみ。…まだ死んどらんやん。ほな、まだ振れるな？'
@@ -2700,35 +2700,35 @@ function updateStoryUI() {
   row.style.display = 'flex';
   const label = document.getElementById('debt-label');
   const btn = document.getElementById('btn-repay');
-  if (money >= 1000000) {
+  if (money >= 3000000) {
     label.textContent = '返済できる！';
     label.classList.add('ready');
     btn.style.display = 'block';
   } else {
-    label.textContent = `返済まで あと${Math.max(0, 1000000 - money).toLocaleString()}円`;
+    label.textContent = `返済まで あと${Math.max(0, 3000000 - money).toLocaleString()}円`;
     label.classList.remove('ready');
     btn.style.display = 'none';
   }
-  document.getElementById('debt-fill').style.width = `${Math.min(100, money / 10000)}%`;
+  document.getElementById('debt-fill').style.width = `${Math.min(100, money / 30000)}%`;
 }
 
 async function storyOnMoneyChanged() {
   if (!debtActive || isGameOver) return;
-  if (!stFlags.su && money >= 1000000) {
+  if (!stFlags.su && money >= 3000000) {
     stFlags.su = true; stFlags.m50 = true; stFlags.m90 = true; saveState();
-    setCharacter('rabi', 'rabi_shock', 'おっ……100万、超えたやん。…返すんか？');
+    setCharacter('rabi', 'rabi_shock', 'おっ……300万、超えたやん。…返すんか？');
     await new Promise(r => setTimeout(r, 1500));
     setCharacter('rabi', 'rabi_default', '…ふーん、耳そろえて返せるんや。やるやん');
     await new Promise(r => setTimeout(r, 1100));
     return;
   }
-  if (!stFlags.m90 && money >= 900000) {
+  if (!stFlags.m90 && money >= 2700000) {
     stFlags.m90 = true; stFlags.m50 = true; saveState();
     setCharacter('rabi', 'rabi_default', 'あと少しやな。ちゃんと返すんやろな？');
     await new Promise(r => setTimeout(r, 900));
     return;
   }
-  if (!stFlags.m50 && money >= 500000) {
+  if (!stFlags.m50 && money >= 1500000) {
     stFlags.m50 = true; saveState();
     setCharacter('rabi', 'rabi_default', '半分まで来たやん。…逃げんなよ');
     await new Promise(r => setTimeout(r, 900));
@@ -2736,8 +2736,8 @@ async function storyOnMoneyChanged() {
 }
 
 function doRepay() {
-  if (!debtActive || money < 1000000 || isRolling || isGameOver) return;
-  money -= 1000000;
+  if (!debtActive || money < 3000000 || isRolling || isGameOver) return;
+  money -= 3000000;
   debtActive = false;
   storyMeta.everCleared = true; saveStoryMeta();
   updateUI(); saveState();
@@ -2798,9 +2798,9 @@ function storyOnGameOver(type) {
     }
   } else {
     if (type === 'hungry') {
-      rabiEl.textContent = '「自己管理できへんから借金こさえたんやろな。…ほれ、金いるなら10万貸したろか？ 返すのは100万やけどな」';
+      rabiEl.textContent = '「自己管理できへんから借金こさえたんやろな。…ほれ、金いるなら10万貸したろか？ 返すのは300万やけどな」';
     } else {
-      rabiEl.textContent = '「あーあ、すっからかんやな。…金いるなら10万貸したろか？ ただ、返してもらうのは100万やけどな」';
+      rabiEl.textContent = '「あーあ、すっからかんやな。…金いるなら10万貸したろか？ ただ、返してもらうのは300万やけどな」';
     }
     retryBtn.textContent = '10万借りて再挑戦';
     titleBtn.style.display = 'inline-block';
@@ -2816,7 +2816,7 @@ function gameOverToTitle() {
 
 function storyRetireLine() {
   if (!debtActive) return '「おつかれさん。また遊ぼな」';
-  if (money >= 500000) return '「返す分、だいぶ貯まったやん。その金、散らすなよ」';
+  if (money >= 1500000) return '「返す分、だいぶ貯まったやん。その金、散らすなよ」';
   return '「もう帰るんか。…借金、忘れたとは言わせへんで」';
 }
 // ===== STORY-1追加JSここまで =====
